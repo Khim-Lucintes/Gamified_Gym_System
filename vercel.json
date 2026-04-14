@@ -1,0 +1,16 @@
+{
+  "crons": [
+    {
+      "path": "/api/cron/weekly-snapshot",
+      "schedule": "0 0 * * 1"
+    },
+    {
+      "path": "/api/cron/streak-decay",
+      "schedule": "0 3 * * *"
+    },
+    {
+      "path": "/api/cron/expire-challenges",
+      "schedule": "0 * * * *"
+    }
+  ]
+}
