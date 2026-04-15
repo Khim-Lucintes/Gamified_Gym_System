@@ -1,5 +1,5 @@
 'use server'
-import { createClient } from '@/lib/supabase/server'
+import { createClient, createAdminClient } from '@/lib/supabase/server'
 import { revalidatePath } from 'next/cache'
 
 async function requireAdmin() {
@@ -17,16 +17,20 @@ async function requireSuperadmin() {
   return { supabase, user, profile }
 }
 
-async function writeAuditLog(supabase, actorId, action, targetType, targetId, payload = {}) {
-  await supabase.from('audit_log').insert({ actor_id: actorId, action, target_type: targetType, target_id: targetId, payload })
+async function writeAuditLog(supabaseClient, actorId, action, targetType, targetId, payload = {}) {
+  await supabaseClient.from('audit_log').insert({ actor_id: actorId, action, target_type: targetType, target_id: targetId, payload })
 }
 
 // ─── User Actions ─────────────────────────────────────────────────────────────
 export async function banUserAction(formData) {
   try {
     const { supabase, user } = await requireAdmin()
+    const adminClient = await createAdminClient()
     const userId = formData.get('userId')
-    await supabase.from('profiles').update({ status: 'banned', updated_at: new Date().toISOString() }).eq('id', userId)
+    
+    const { error } = await adminClient.from('profiles').update({ status: 'banned', updated_at: new Date().toISOString() }).eq('id', userId)
+    if (error) throw new Error(error.message)
+    
     await writeAuditLog(supabase, user.id, 'ban_user', 'user', userId)
     revalidatePath('/admin/users')
   } catch (e) {
@@ -37,8 +41,12 @@ export async function banUserAction(formData) {
 export async function restoreUserAction(formData) {
   try {
     const { supabase, user } = await requireAdmin()
+    const adminClient = await createAdminClient()
     const userId = formData.get('userId')
-    await supabase.from('profiles').update({ status: 'active', updated_at: new Date().toISOString() }).eq('id', userId)
+    
+    const { error } = await adminClient.from('profiles').update({ status: 'active', updated_at: new Date().toISOString() }).eq('id', userId)
+    if (error) throw new Error(error.message)
+    
     await writeAuditLog(supabase, user.id, 'restore_user', 'user', userId)
     revalidatePath('/admin/users')
   } catch (e) {

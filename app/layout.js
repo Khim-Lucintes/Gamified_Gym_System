@@ -1,5 +1,6 @@
 import { Inter } from 'next/font/google'
 import './globals.css'
+import { TooltipProvider } from "@/components/ui/tooltip"
 
 const inter = Inter({ subsets: ['latin'], variable: '--iq-font-loaded' })
 
@@ -16,8 +17,12 @@ export const metadata = {
 
 export default function RootLayout({ children }) {
   return (
-    <html lang="en" className={inter.variable}>
-      <body>{children}</body>
+    <html lang="en" className={`${inter.variable} dark`}>
+      <body className="antialiased bg-background text-foreground">
+        <TooltipProvider>
+          {children}
+        </TooltipProvider>
+      </body>
     </html>
   )
 }

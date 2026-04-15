@@ -113,7 +113,7 @@ export default async function AdminUsersPage({ searchParams }) {
                       {isBanned ? (
                         <form action={restoreUserAction}>
                           <input type="hidden" name="userId" value={u.id} />
-                          <button type="submit" className="iq-btn iq-btn-sm iq-btn-secondary">Restore</button>
+                          <button type="submit" className="iq-btn iq-btn-sm iq-btn-secondary">Unban</button>
                         </form>
                       ) : (
                         <form action={banUserAction}>

@@ -4,6 +4,11 @@ import { useState, useEffect } from 'react'
 import { getRankColor, RANK_THRESHOLDS } from '@/lib/utils/constants'
 import { formatXP, getInitials, avatarColor } from '@/lib/utils/formatters'
 import Link from 'next/link'
+import { Card, CardContent } from "@/components/ui/card"
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { Avatar, AvatarFallback } from "@/components/ui/avatar"
+import { Badge } from "@/components/ui/badge"
+import { TrendingUp, Medal, Crown } from 'lucide-react'
 
 const PERIODS = ['weekly', 'monthly', 'alltime']
 const SCOPES  = ['global', 'rank', 'friends']
@@ -16,37 +21,45 @@ function PodiumSlot({ entry, position }) {
   const rankColor = getRankColor(entry.rank_tier)
   const bg        = avatarColor(entry.username)
   const initials  = getInitials(entry.username)
-  const heights   = { 1: 100, 2: 76, 3: 56 }
-  const platH     = heights[position] ?? 56
-  const crowns    = { 1: '👑', 2: '🥈', 3: '🥉' }
+  const heights   = { 1: 140, 2: 110, 3: 86 }
+  const platH     = heights[position] ?? 86
+  const crowns    = { 1: <Crown className="w-6 h-6 text-amber-500 mb-2 drop-shadow" />, 2: <span className="text-2xl mb-1">🥈</span>, 3: <span className="text-2xl mb-1">🥉</span> }
 
   return (
-    <div className="iq-podium-block" style={{ order: position === 1 ? 0 : position === 2 ? -1 : 1, flex: 1 }}>
-      {position === 1 && <span style={{ fontSize: 24, marginBottom: 4 }}>👑</span>}
-      <div
-        className="iq-podium-avatar"
-        style={{ background: bg, color: '#0f172a', borderColor: rankColor, fontWeight: 800, fontSize: 18, boxShadow: `0 0 16px ${rankColor}60` }}
-      >
-        {initials}
-      </div>
-      <div style={{ textAlign: 'center' }}>
-        <div style={{ fontWeight: 700, fontSize: 14, color: 'var(--iq-text-primary)' }}>@{entry.username}</div>
-        <div style={{ fontSize: 12, color: rankColor, fontWeight: 600, textTransform: 'capitalize' }}>
-          {crowns[position]} {entry.rank_tier} {entry.rank_sub}
+    <div className="flex flex-col items-center justify-end px-1 sm:px-2 w-1/3 max-w-[120px]" style={{ order: position === 1 ? 0 : position === 2 ? -1 : 1 }}>
+      {crowns[position]}
+      
+      <Avatar className="h-12 w-12 sm:h-16 sm:w-16 mb-3 ring-4 shadow-lg z-10 bg-background" style={{ ringColor: rankColor, boxShadow: `0 0 16px ${rankColor}40` }}>
+        <AvatarFallback className="font-black text-slate-900" style={{ backgroundColor: bg }}>
+          {initials}
+        </AvatarFallback>
+      </Avatar>
+      
+      <div className="text-center w-full mb-3 hidden sm:block">
+        <div className="font-bold text-xs sm:text-sm truncate px-1">@{entry.username}</div>
+        <div className="text-[10px] font-bold uppercase tracking-wider mt-0.5 filter drop-shadow-sm" style={{ color: rankColor }}>
+          {entry.rank_tier}
         </div>
-        <div style={{ fontSize: 13, fontWeight: 800, color: 'var(--iq-gold)', marginTop: 2 }}>
+        <div className="text-xs font-black text-amber-500 mt-1 truncate">
           {formatXP(entry.xp_this_week ?? entry.xp_this_period ?? entry.total_xp ?? 0)} XP
         </div>
       </div>
-      <div style={{
-        height: platH, width: '80%',
-        background: position === 1
-          ? 'linear-gradient(180deg, #f59e0b, #b45309)'
-          : 'linear-gradient(180deg, var(--iq-bg-hover), var(--iq-bg-card))',
-        borderRadius: '8px 8px 0 0',
-        display: 'flex', alignItems: 'center', justifyContent: 'center',
-        fontSize: 20, fontWeight: 900, color: position === 1 ? '#0f172a' : 'var(--iq-text-muted)'
-      }}>
+      
+      {/* Mobile only names just inside or above podium to save space */}
+      <div className="text-center w-full mb-2 block sm:hidden">
+        <div className="font-bold text-[10px] truncate">@{entry.username}</div>
+      </div>
+
+      <div 
+        className="w-full rounded-t-lg flex items-center justify-center text-xl sm:text-2xl font-black shadow-inner border-t border-x border-white/5"
+        style={{
+          height: platH,
+          background: position === 1 
+            ? 'linear-gradient(180deg, #f59e0b, #b45309)' 
+            : 'linear-gradient(180deg, hsl(var(--muted)), hsl(var(--background)))',
+          color: position === 1 ? '#0f172a' : 'hsl(var(--muted-foreground))'
+        }}
+      >
         {position}
       </div>
     </div>
@@ -60,29 +73,34 @@ function LeaderboardRow({ entry, position, isYou }) {
   const posLabel  = position === 1 ? '1st' : position === 2 ? '2nd' : position === 3 ? '3rd' : `#${position}`
 
   return (
-    <div className={`iq-lb-row ${isYou ? 'iq-lb-row-you' : ''}`}>
-      <div style={{ width: 36, textAlign: 'right', fontWeight: 700, fontSize: 14, color: position <= 3 ? 'var(--iq-gold)' : 'var(--iq-text-muted)', flexShrink: 0 }}>
+    <div className={`flex items-center gap-3 sm:gap-4 p-3 sm:px-6 sm:py-4 border-b last:border-0 transition-colors hover:bg-muted/30 ${isYou ? 'bg-primary/5 hover:bg-primary/10' : ''}`}>
+      <div className={`w-8 sm:w-12 text-right font-bold text-sm sm:text-base shrink-0 ${position <= 3 ? 'text-amber-500' : 'text-muted-foreground'}`}>
         {posLabel}
       </div>
-      <div className="iq-avatar iq-avatar-sm" style={{ background: bg, color: '#0f172a', fontWeight: 800, flexShrink: 0 }}>
-        {initials}
-      </div>
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontWeight: 600, fontSize: 14, color: 'var(--iq-text-primary)' }}>
-          <Link href={`/profile/${entry.username}`} style={{ color: 'inherit' }}>
+      
+      <Avatar className="h-9 w-9 sm:h-10 sm:w-10 border shrink-0">
+        <AvatarFallback className="font-bold text-slate-900" style={{ backgroundColor: bg }}>
+          {initials}
+        </AvatarFallback>
+      </Avatar>
+
+      <div className="flex-1 min-w-0">
+        <div className="font-bold text-sm sm:text-base text-foreground flex items-center gap-2">
+          <Link href={`/profile/${entry.username}`} className="hover:underline truncate">
             @{entry.username}
           </Link>
-          {isYou && <span style={{ marginLeft: 6, fontSize: 11, background: 'rgba(59,130,246,0.2)', color: '#93c5fd', padding: '1px 7px', borderRadius: 999, fontWeight: 700 }}>you</span>}
+          {isYou && <Badge variant="default" className="h-5 px-1.5 text-[9px] uppercase tracking-wider font-black">You</Badge>}
         </div>
-        <div style={{ fontSize: 12, color: rankColor, fontWeight: 600, textTransform: 'capitalize' }}>
+        <div className="text-xs font-semibold capitalize mt-0.5" style={{ color: rankColor }}>
           {entry.rank_tier} {entry.rank_sub}
         </div>
       </div>
-      <div style={{ textAlign: 'right', flexShrink: 0 }}>
-        <div style={{ fontWeight: 800, fontSize: 15, color: 'var(--iq-text-primary)' }}>
+
+      <div className="text-right shrink-0">
+        <div className="font-black text-base sm:text-lg text-foreground tracking-tight">
           {formatXP(entry.xp_this_week ?? entry.xp_this_period ?? entry.total_xp ?? 0)}
         </div>
-        <div style={{ fontSize: 11, color: 'var(--iq-text-muted)' }}>XP</div>
+        <div className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest">XP</div>
       </div>
     </div>
   )
@@ -110,87 +128,90 @@ export default function LeaderboardClient({ initialData, currentUserId, userRank
   const xpGap = aboveYou ? ((aboveYou.xp_this_week ?? aboveYou.xp_this_period ?? aboveYou.total_xp ?? 0) - (youRow?.xp_this_week ?? youRow?.xp_this_period ?? youRow?.total_xp ?? 0)) : null
 
   return (
-    <div className="iq-page iq-animate-in">
-      <div className="iq-page-header">
-        <div>
-          <h1 className="iq-page-title">📈 Leaderboard</h1>
-          <p className="iq-page-subtitle">Compete against the best. Prove your grind.</p>
-        </div>
+    <div className="animate-in fade-in duration-500 p-2 sm:p-0 mb-10">
+      <div className="mb-8">
+        <h1 className="text-3xl font-black tracking-tight flex items-center gap-3">
+          <TrendingUp className="w-8 h-8 text-amber-500" /> Leaderboard
+        </h1>
+        <p className="text-muted-foreground mt-2 font-medium">Compete against the best. Prove your grind.</p>
       </div>
 
       {/* Filter tabs */}
-      <div style={{ display: 'flex', gap: 6, marginBottom: 28, flexWrap: 'wrap' }}>
-        <div style={{ display: 'flex', background: 'var(--iq-bg-card)', borderRadius: 'var(--iq-radius)', padding: 4, gap: 4 }}>
-          {PERIODS.map(p => (
-            <button key={p} onClick={() => setPeriod(p)} className="iq-btn iq-btn-sm"
-              style={{
-                background: period === p ? 'var(--iq-gold)' : 'transparent',
-                color: period === p ? '#0f172a' : 'var(--iq-text-secondary)',
-                border: 'none', fontWeight: period === p ? 700 : 500
-              }}
-            >{PERIOD_LABELS[p]}</button>
-          ))}
-        </div>
-        <div style={{ display: 'flex', background: 'var(--iq-bg-card)', borderRadius: 'var(--iq-radius)', padding: 4, gap: 4 }}>
-          {SCOPES.map(s => (
-            <button key={s} onClick={() => setScope(s)} className="iq-btn iq-btn-sm"
-              style={{
-                background: scope === s ? 'var(--iq-blue)' : 'transparent',
-                color: scope === s ? '#fff' : 'var(--iq-text-secondary)',
-                border: 'none', fontWeight: scope === s ? 700 : 500
-              }}
-            >{SCOPE_LABELS[s]}</button>
-          ))}
-        </div>
+      <div className="flex flex-col md:flex-row gap-4 mb-8">
+        <Tabs value={period} onValueChange={setPeriod} className="w-full md:w-auto">
+          <TabsList className="grid w-full grid-cols-3">
+            {PERIODS.map(p => (
+              <TabsTrigger key={p} value={p} className="text-xs sm:text-sm font-bold">
+                {PERIOD_LABELS[p]}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
+
+        <Tabs value={scope} onValueChange={setScope} className="w-full md:w-auto">
+          <TabsList className="grid w-full grid-cols-3">
+            {SCOPES.map(s => (
+               <TabsTrigger key={s} value={s} className="text-xs sm:text-sm font-bold">
+                 {SCOPE_LABELS[s]}
+               </TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
       </div>
 
       {loading ? (
-        <div style={{ textAlign: 'center', padding: '60px 0', color: 'var(--iq-text-muted)' }}>
-          <div style={{ width: 32, height: 32, border: '3px solid var(--iq-border)', borderTopColor: 'var(--iq-gold)', borderRadius: '50%', animation: 'iq-spin 0.8s linear infinite', margin: '0 auto 16px' }} />
-          Loading leaderboard…
+        <div className="py-20 flex flex-col items-center justify-center text-muted-foreground">
+          <div className="w-8 h-8 border-4 border-muted border-t-amber-500 rounded-full animate-spin mb-4" />
+          <p className="font-semibold">Loading leaderboard...</p>
         </div>
       ) : rows.length === 0 ? (
-        <div className="iq-empty">
-          <div className="iq-empty-icon">📈</div>
-          No data for this view yet.
-        </div>
+        <Card className="border-dashed">
+          <CardContent className="flex flex-col items-center justify-center py-20 text-center">
+            <Medal className="w-16 h-16 text-muted-foreground/30 mb-4" />
+            <h3 className="text-xl font-bold">No data yet</h3>
+            <p className="text-muted-foreground mt-2">Log some workouts to appear here!</p>
+          </CardContent>
+        </Card>
       ) : (
-        <>
+        <div className="space-y-6">
           {/* Podium */}
           {podium.length >= 3 && (
-            <div className="iq-card" style={{ marginBottom: 24 }}>
-              <h2 className="iq-section-title" style={{ marginBottom: 24 }}>🏅 Top Performers</h2>
-              <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'flex-end', gap: 12 }}>
+            <Card className="overflow-hidden border-border/60 bg-gradient-to-b from-background to-muted/20">
+              <div className="p-6 pb-0 flex justify-center items-end gap-2 sm:gap-6 pt-10">
                 <PodiumSlot entry={podium[1]} position={2} />
                 <PodiumSlot entry={podium[0]} position={1} />
                 <PodiumSlot entry={podium[2]} position={3} />
               </div>
-            </div>
+            </Card>
           )}
 
           {/* You banner */}
           {youRow && youPos && (
-            <div className="iq-alert iq-alert-info" style={{ marginBottom: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span>
-                🎯 You are <strong>#{youPos}</strong> on this leaderboard
-                {xpGap && xpGap > 0 && <span style={{ color: 'var(--iq-text-secondary)' }}> — <strong>{formatXP(xpGap)} XP</strong> behind #{youPos - 1}</span>}
-              </span>
-              <span style={{ fontWeight: 700 }}>{formatXP(youRow.xp_this_week ?? youRow.xp_this_period ?? youRow.total_xp ?? 0)} XP</span>
+            <div className="bg-primary/10 border border-primary/20 rounded-xl p-4 flex flex-col sm:flex-row justify-between sm:items-center gap-3">
+              <div className="text-sm">
+                🎯 You are <strong className="text-primary font-black text-base">#{youPos}</strong> on this leaderboard
+                {xpGap && xpGap > 0 && <span className="text-muted-foreground ml-1 block sm:inline"> — <strong className="text-foreground">{formatXP(xpGap)} XP</strong> behind #{youPos - 1}</span>}
+              </div>
+              <Badge variant="default" className="w-fit text-sm font-black px-3 py-1">
+                {formatXP(youRow.xp_this_week ?? youRow.xp_this_period ?? youRow.total_xp ?? 0)} XP
+              </Badge>
             </div>
           )}
 
           {/* Ranked list */}
-          <div className="iq-card" style={{ padding: 0, overflow: 'hidden' }}>
-            {rows.map((row, i) => (
-              <LeaderboardRow
-                key={row.id || row.user_id}
-                entry={row}
-                position={i + 1}
-                isYou={row.id === currentUserId || row.user_id === currentUserId}
-              />
-            ))}
-          </div>
-        </>
+          <Card className="overflow-hidden">
+            <div className="flex flex-col">
+              {rows.map((row, i) => (
+                <LeaderboardRow
+                  key={row.id || row.user_id}
+                  entry={row}
+                  position={i + 1}
+                  isYou={row.id === currentUserId || row.user_id === currentUserId}
+                />
+              ))}
+            </div>
+          </Card>
+        </div>
       )}
     </div>
   )

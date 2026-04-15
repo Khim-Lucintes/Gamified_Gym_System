@@ -4,26 +4,41 @@ import { getFriendFeed } from '@/lib/repositories/social'
 import { getRankColor, RANK_THRESHOLDS, BODY_GOAL_LABELS } from '@/lib/utils/constants'
 import { formatXP, formatVolume, timeAgo, getInitials, avatarColor } from '@/lib/utils/formatters'
 import Link from 'next/link'
+import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card"
+import { Badge } from "@/components/ui/badge"
+import { Progress } from "@/components/ui/progress"
+import { Avatar, AvatarFallback } from "@/components/ui/avatar"
+import { Button } from "@/components/ui/button"
+import { Trophy, Activity, Dumbbell, Award, Zap, Flame, MoveRight, Users } from "lucide-react"
 
 export const metadata = { title: 'Dashboard — IronQuest' }
 
-// ─── Sub-components ────────────────────────────────────────────────────────────
-function StatCard({ label, value, sub, accent }) {
+function StatCard({ label, value, sub, icon: Icon, accent }) {
   return (
-    <div className="iq-stat">
-      <div className="iq-stat-label">{label}</div>
-      <div className="iq-stat-value" style={accent ? { color: accent } : {}}>{value}</div>
-      {sub && <div className="iq-stat-sub">{sub}</div>}
-    </div>
+    <Card>
+      <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+        <CardTitle className="text-sm font-medium">
+          {label}
+        </CardTitle>
+        {Icon && <Icon className="h-4 w-4 text-muted-foreground" style={accent ? { color: accent } : {}} />}
+      </CardHeader>
+      <CardContent>
+        <div className="text-2xl font-bold tracking-tight" style={accent ? { color: accent } : {}}>{value}</div>
+        {sub && <p className="text-xs text-muted-foreground mt-1">{sub}</p>}
+      </CardContent>
+    </Card>
   )
 }
 
 function StreakDots({ days = 0 }) {
   const dots = Array.from({ length: 7 }).map((_, i) => i < days)
   return (
-    <div style={{ display: 'flex', gap: 5, alignItems: 'center' }}>
+    <div className="flex gap-1.5 items-center">
       {dots.map((active, i) => (
-        <div key={i} className={`iq-streak-dot ${active ? 'iq-streak-dot-active' : 'iq-streak-dot-inactive'}`} />
+        <div 
+          key={i} 
+          className={`h-2.5 w-2.5 rounded-full transition-colors ${active ? 'bg-orange-500 shadow-[0_0_6px_rgba(249,115,22,0.6)]' : 'bg-muted'}`} 
+        />
       ))}
     </div>
   )
@@ -43,30 +58,32 @@ function FeedItem({ item }) {
   const meta = FEED_META[item.type] || { icon: '⚡', verb: () => 'earned XP' }
   const bg = avatarColor(item.username)
   const initials = getInitials(item.username)
+
   return (
-    <div style={{ display: 'flex', gap: 12, padding: '12px 0', borderBottom: '1px solid var(--iq-border-subtle)', alignItems: 'flex-start' }}>
-      <div className="iq-avatar iq-avatar-sm" style={{ background: bg, color: '#0f172a', fontWeight: 800, flexShrink: 0, marginTop: 2 }}>
-        {initials}
-      </div>
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <span style={{ fontSize: 14 }}>
-          <Link href={`/profile/${item.username}`} style={{ fontWeight: 700, color: 'var(--iq-text-primary)' }}>
+    <div className="flex items-start gap-4 border-b last:border-0 py-4">
+      <Avatar className="h-9 w-9 border border-border">
+        <AvatarFallback className="text-slate-900 font-bold" style={{ backgroundColor: bg }}>
+          {initials}
+        </AvatarFallback>
+      </Avatar>
+      <div className="flex-1 space-y-1 min-w-0">
+        <p className="text-sm">
+          <Link href={`/profile/${item.username}`} className="font-semibold hover:underline">
             @{item.username}
           </Link>{' '}
-          <span style={{ color: 'var(--iq-text-secondary)' }}>
+          <span className="text-muted-foreground">
             {meta.verb(item.xpAmount, item.badgeName)}
           </span>
-        </span>
-        <div style={{ fontSize: 11, color: 'var(--iq-text-muted)', marginTop: 3 }}>
+        </p>
+        <p className="text-xs text-muted-foreground">
           {timeAgo(item.createdAt)}
-        </div>
+        </p>
       </div>
-      <span style={{ fontSize: 18, flexShrink: 0 }}>{meta.icon}</span>
+      <div className="flex-shrink-0 text-xl">{meta.icon}</div>
     </div>
   )
 }
 
-// ─── Page ─────────────────────────────────────────────────────────────────────
 export default async function DashboardPage() {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
@@ -79,8 +96,10 @@ export default async function DashboardPage() {
   ])
 
   if (!summary) return (
-    <div className="iq-page">
-      <div className="iq-alert iq-alert-warning">Could not load your dashboard data. Please refresh.</div>
+    <div className="p-6">
+      <Card className="border-warning bg-warning/10 text-destructive">
+        <CardContent className="p-4 text-sm font-medium">Could not load your dashboard data. Please refresh.</CardContent>
+      </Card>
     </div>
   )
 
@@ -93,129 +112,156 @@ export default async function DashboardPage() {
   const rankColor = getRankColor(rankTier)
   const streak    = summary.streak_days ?? 0
 
-  const diffColors = { easy: '#22c55e', medium: '#f59e0b', hard: '#ef4444', boss: '#a855f7' }
+  const getDifficultyColor = (diff) => {
+    switch (diff) {
+      case 'easy': return 'bg-green-500/15 text-green-500 hover:bg-green-500/25 border-green-500/30'
+      case 'medium': return 'bg-amber-500/15 text-amber-500 hover:bg-amber-500/25 border-amber-500/30'
+      case 'hard': return 'bg-red-500/15 text-red-500 hover:bg-red-500/25 border-red-500/30'
+      case 'boss': return 'bg-purple-500/15 text-purple-500 hover:bg-purple-500/25 border-purple-500/30'
+      default: return ''
+    }
+  }
 
   return (
-    <div className="iq-page iq-animate-in">
-      {/* ── Page header ── */}
-      <div className="iq-page-header">
+    <div className="space-y-8 animate-in fade-in duration-500 p-2 sm:p-0">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="iq-page-title">
+          <h1 className="text-3xl font-bold tracking-tight">
             Welcome back, <span style={{ color: rankColor }}>@{summary.username}</span> 👋
           </h1>
-          <p className="iq-page-subtitle">
-            {summary.body_goal ? `Goal: ${BODY_GOAL_LABELS[summary.body_goal] ?? summary.body_goal}` : 'Ready to earn some XP?'}
+          <p className="text-muted-foreground mt-1">
+             {summary.body_goal ? `Goal: ${BODY_GOAL_LABELS[summary.body_goal] ?? summary.body_goal}` : 'Ready to earn some XP?'}
           </p>
         </div>
-        <Link href="/workouts" className="iq-btn iq-btn-primary iq-btn-lg">
-          ⚡ Start Workout
-        </Link>
+        <Button asChild size="lg" className="bg-amber-500 text-slate-900 hover:bg-amber-400 font-bold shadow-[0_4px_12px_rgba(245,158,11,0.2)]">
+          <Link href="/workouts"><Zap className="mr-2 h-5 w-5 fill-current" /> Start Workout</Link>
+        </Button>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 2fr) minmax(0, 1fr)', gap: 24, alignItems: 'start' }}>
-
-        {/* ── Left column ── */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
-
-          {/* Rank & XP hero card */}
-          <div className="iq-rank-hero" style={{ '--iq-rank-color': rankColor }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 20 }}>
-              <div>
-                <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--iq-text-muted)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 6 }}>
-                  Current Rank
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+        <div className="lg:col-span-2 space-y-6">
+          
+          {/* Rank & XP Hero Card */}
+          <Card className="relative overflow-hidden border-border bg-gradient-to-br from-card to-secondary/30">
+            <div 
+              className="absolute -right-10 -top-10 h-48 w-48 rounded-full opacity-[0.06] pointer-events-none" 
+              style={{ background: rankColor }} 
+            />
+            <CardContent className="p-6 sm:p-8">
+              <div className="flex justify-between items-start mb-6">
+                <div>
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground mb-1.5">
+                    Current Rank
+                  </p>
+                  <h2 className="text-3xl sm:text-4xl font-black capitalize tracking-tight" style={{ color: rankColor }}>
+                    {thresh.emoji} {summary.rank_tier} {summary.rank_sub}
+                  </h2>
+                  <p className="text-sm text-foreground/70 mt-1 font-medium">
+                    {pct}% through this tier
+                  </p>
                 </div>
-                <div style={{ fontSize: 32, fontWeight: 900, color: rankColor, textTransform: 'capitalize', letterSpacing: '-0.01em' }}>
-                  {thresh.emoji} {summary.rank_tier} {summary.rank_sub}
-                </div>
-                <div style={{ fontSize: 13, color: 'var(--iq-text-secondary)', marginTop: 4 }}>
-                  {pct}% through this tier
+                <div className="text-right">
+                  <div className="text-3xl sm:text-4xl font-black tracking-tight">
+                    {formatXP(totalXP)}
+                  </div>
+                  <div className="text-sm font-bold text-amber-500 tracking-wide uppercase mt-0.5">XP Total</div>
                 </div>
               </div>
-              <div style={{ textAlign: 'right' }}>
-                <div style={{ fontSize: 36, fontWeight: 900, color: 'var(--iq-text-primary)', letterSpacing: '-0.02em' }}>
-                  {formatXP(totalXP)}
-                </div>
-                <div style={{ fontSize: 13, color: 'var(--iq-gold)', fontWeight: 700 }}>XP total</div>
-              </div>
-            </div>
 
-            {/* XP bar */}
-            <div className="iq-xp-bar-track">
-              <div className="iq-xp-bar-fill" style={{ width: `${pct}%` }} />
-            </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 8, fontSize: 12, color: 'var(--iq-text-muted)' }}>
-              <span>{thresh.min.toLocaleString()} XP</span>
-              <span>{thresh.max === 300000 ? 'MAX' : thresh.max.toLocaleString() + ' XP'}</span>
-            </div>
-
-            {/* Streak dots */}
-            <div style={{ marginTop: 18, paddingTop: 18, borderTop: '1px solid var(--iq-border-subtle)', display: 'flex', alignItems: 'center', gap: 12 }}>
-              <span style={{ fontSize: 20 }}>🔥</span>
-              <div>
-                <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--iq-text-primary)' }}>
-                  {streak}-day streak
+              <div className="space-y-2 mt-4">
+                <Progress 
+                  value={pct} 
+                  className="h-3" 
+                  indicatorClassName="bg-gradient-to-r from-amber-600 to-amber-500 relative after:absolute after:inset-0 after:bg-gradient-to-r after:from-transparent after:via-white/20 after:to-transparent after:animate-in"
+                />
+                <div className="flex justify-between text-xs font-semibold text-muted-foreground">
+                  <span>{thresh.min.toLocaleString()} XP</span>
+                  <span>{thresh.max === 300000 ? 'MAX' : thresh.max.toLocaleString() + ' XP'}</span>
                 </div>
-                <StreakDots days={Math.min(streak, 7)} />
               </div>
-              {streak >= 7 && (
-                <div style={{ marginLeft: 'auto', background: 'rgba(249,115,22,0.15)', color: '#f97316', border: '1px solid rgba(249,115,22,0.3)', padding: '4px 12px', borderRadius: 999, fontSize: 12, fontWeight: 700 }}>
-                  🔥 On fire!
+
+              <div className="mt-8 pt-6 border-t flex items-center justify-between">
+                <div className="flex items-center gap-4">
+                  <span className="text-2xl drop-shadow-sm">🔥</span>
+                  <div>
+                    <p className="text-sm font-bold">
+                       {streak}-day streak
+                    </p>
+                    <div className="mt-1.5">
+                       <StreakDots days={Math.min(streak, 7)} />
+                    </div>
+                  </div>
                 </div>
-              )}
-            </div>
+                {streak >= 7 && (
+                  <Badge variant="outline" className="bg-orange-500/10 text-orange-500 border-orange-500/20 px-3 py-1 text-xs">
+                    <Flame className="w-3.5 h-3.5 mr-1 fill-current" /> On fire!
+                  </Badge>
+                )}
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* Stats Grid */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <StatCard label="Workouts" icon={Activity} value={summary.total_sessions ?? 0} sub="All-time sessions" />
+            <StatCard label="Total Volume" icon={Dumbbell} value={formatVolume(summary.total_volume_kg)} sub="Moved all-time" />
+            <StatCard label="Personal Records" icon={Award} value={summary.total_prs ?? 0} sub="PRs set" accent="var(--iq-gold)" />
           </div>
 
-          {/* Stats grid */}
-          <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
-            <StatCard label="Workouts" value={summary.total_sessions ?? 0} sub="All-time sessions" />
-            <StatCard label="Total Volume" value={formatVolume(summary.total_volume_kg)} sub="Moved all-time" />
-            <StatCard label="Personal Records" value={summary.total_prs ?? 0} sub="PRs set" accent="var(--iq-gold)" />
-          </div>
-
-          {/* Live challenges teaser */}
+          {/* Live Challenges */}
           {liveChallenges && liveChallenges.length > 0 && (
-            <div className="iq-card">
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-                <h2 className="iq-section-title" style={{ margin: 0 }}>🏆 Active Challenges</h2>
-                <Link href="/challenges" style={{ color: 'var(--iq-gold)', fontSize: 13, fontWeight: 600 }}>
-                  View All →
-                </Link>
-              </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <Card>
+              <CardHeader className="flex flex-row items-center justify-between pb-2">
+                <CardTitle className="text-lg flex items-center gap-2 font-bold">
+                  <Trophy className="w-5 h-5 text-amber-500" /> Active Challenges
+                </CardTitle>
+                <Button variant="link" asChild className="text-amber-500 p-0 h-auto font-semibold">
+                  <Link href="/challenges">View All <MoveRight className="w-4 h-4 ml-1" /></Link>
+                </Button>
+              </CardHeader>
+              <CardContent className="grid gap-3 pt-4">
                 {liveChallenges.map(c => (
-                  <Link key={c.id} href="/challenges" style={{ textDecoration: 'none' }}>
-                    <div style={{
-                      display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                      padding: '12px 16px', background: 'var(--iq-bg-input)', borderRadius: 'var(--iq-radius)',
-                      border: '1px solid var(--iq-border-subtle)', transition: 'var(--iq-transition)'
-                    }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                        <span className={`iq-badge iq-badge-${c.difficulty ?? 'easy'}`}>{c.difficulty}</span>
-                        <span style={{ fontWeight: 600, fontSize: 14, color: 'var(--iq-text-primary)' }}>{c.title}</span>
+                  <Link key={c.id} href="/challenges" className="group rounded-xl border bg-card p-3 sm:px-4 sm:py-3 transition-all hover:bg-accent hover:border-amber-500/50 hover:shadow-sm">
+                    <div className="flex items-center justify-between gap-4">
+                      <div className="flex items-center gap-3 overflow-hidden">
+                        <Badge variant="outline" className={`shrink-0 capitalize font-bold text-[10px] sm:text-xs ${getDifficultyColor(c.difficulty ?? 'easy')}`}>
+                          {c.difficulty}
+                        </Badge>
+                        <span className="font-semibold text-sm truncate">{c.title}</span>
                       </div>
-                      <span style={{ color: 'var(--iq-gold)', fontWeight: 700, fontSize: 14 }}>+{c.xp_reward} XP</span>
+                      <span className="shrink-0 text-sm font-bold text-amber-500">+{c.xp_reward} XP</span>
                     </div>
                   </Link>
                 ))}
-              </div>
-            </div>
+              </CardContent>
+            </Card>
           )}
         </div>
 
-        {/* ── Right column: Friend feed ── */}
-        <div className="iq-card" style={{ position: 'sticky', top: 24 }}>
-          <h2 className="iq-section-title">🌐 Friend Activity</h2>
-          {feed.length === 0 ? (
-            <div className="iq-empty">
-              <div className="iq-empty-icon">👥</div>
-              No recent activity from friends.<br />
-              <Link href="/leaderboard" style={{ color: 'var(--iq-gold)', marginTop: 8, display: 'inline-block' }}>
-                Find players on the Leaderboard →
-              </Link>
-            </div>
-          ) : (
-            <div>{feed.map(item => <FeedItem key={item.id} item={item} />)}</div>
-          )}
+        {/* Right column: Friend feed */}
+        <div className="lg:sticky lg:top-8">
+           <Card className="h-full">
+             <CardHeader className="pb-3 border-b">
+               <CardTitle className="text-lg flex items-center gap-2 font-bold">
+                 <Users className="w-5 h-5 text-blue-400" /> Friend Activity
+               </CardTitle>
+             </CardHeader>
+             <CardContent className="p-0">
+               {feed.length === 0 ? (
+                 <div className="flex flex-col items-center justify-center p-8 text-center text-muted-foreground">
+                   <Users className="h-10 w-10 text-muted-foreground/30 mb-3" />
+                   <p className="text-sm">No recent activity from friends.</p>
+                   <Button variant="link" asChild className="text-amber-500 mt-2 font-medium">
+                     <Link href="/leaderboard">Find players on the Leaderboard</Link>
+                   </Button>
+                 </div>
+               ) : (
+                 <div className="px-6">
+                    {feed.map(item => <FeedItem key={item.id} item={item} />)}
+                 </div>
+               )}
+             </CardContent>
+           </Card>
         </div>
 
       </div>

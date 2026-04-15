@@ -1,8 +1,14 @@
 import { createClient } from '@/lib/supabase/server'
 import { getRankColor, RANK_THRESHOLDS, BODY_GOAL_LABELS, FOCUS_LABELS } from '@/lib/utils/constants'
-import { formatXP, formatVolume, formatDateLong, getInitials, avatarColor } from '@/lib/utils/formatters'
+import { formatXP, formatDateLong, getInitials, avatarColor } from '@/lib/utils/formatters'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
+import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card"
+import { Badge } from "@/components/ui/badge"
+import { Progress } from "@/components/ui/progress"
+import { Avatar, AvatarFallback } from "@/components/ui/avatar"
+import { Button } from "@/components/ui/button"
+import { Medal, Flame, Activity, Users, UserPlus, Heart, Check, Trash2, Calendar, Target, Scale, Ruler } from "lucide-react"
 
 export async function generateMetadata({ params }) {
   return { title: `@${params.username} — IronQuest` }
@@ -72,10 +78,10 @@ export default async function ProfilePage({ params }) {
 
   const FOLLOW_BTN = {
     self:      null,
-    none:      { label: '+ Follow', style: 'iq-btn-primary', action: 'follow' },
-    following: { label: '✓ Following', style: 'iq-btn-ghost', action: 'unfollow' },
-    follower:  { label: '+ Follow Back', style: 'iq-btn-primary', action: 'follow' },
-    friends:   { label: '❤️ Friends', style: 'iq-btn-ghost', action: 'unfollow' },
+    none:      { label: 'Follow', icon: UserPlus, variant: 'default', action: 'follow' },
+    following: { label: 'Following', icon: Check, variant: 'outline', action: 'unfollow' },
+    follower:  { label: 'Follow Back', icon: UserPlus, variant: 'default', action: 'follow' },
+    friends:   { label: 'Friends', icon: Heart, variant: 'outline', action: 'unfollow' },
   }
   const followBtn = FOLLOW_BTN[followState]
 
@@ -87,143 +93,229 @@ export default async function ProfilePage({ params }) {
   }
 
   return (
-    <div className="iq-page iq-animate-in">
-      {/* ── Profile header ── */}
-      <div className="iq-card" style={{ marginBottom: 24, background: `linear-gradient(135deg, var(--iq-bg-card2) 0%, var(--iq-bg-card) 100%)`, border: `1px solid ${rankColor}30` }}>
-        <div style={{ display: 'flex', gap: 24, alignItems: 'flex-start', flexWrap: 'wrap' }}>
-          <div className="iq-avatar iq-avatar-xl" style={{ background: bg, color: '#0f172a', fontWeight: 900, border: `4px solid ${rankColor}`, boxShadow: `0 0 24px ${rankColor}50` }}>
-            {initials}
-          </div>
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 8 }}>
-              <h1 style={{ fontSize: 24, fontWeight: 800, color: 'var(--iq-text-primary)' }}>@{profile.username}</h1>
-              <span className={`iq-badge iq-badge-${profile.rank_tier}`} style={{ textTransform: 'capitalize' }}>
+    <div className="animate-in fade-in duration-500 p-2 sm:p-0 mb-10 space-y-6">
+      
+      {/* Profile Header Hero */}
+      <Card className="relative overflow-hidden border-border" style={{ borderColor: `${rankColor}40` }}>
+        <div 
+          className="absolute inset-0 opacity-10 pointer-events-none"
+          style={{ background: `linear-gradient(135deg, transparent 0%, ${rankColor} 100%)` }}
+        />
+        <CardContent className="p-6 md:p-10 flex flex-col md:flex-row gap-8 items-start relative z-10">
+          
+          {/* Avatar */}
+          <Avatar className="h-28 w-28 md:h-36 md:w-36 shrink-0 ring-4 shadow-xl" style={{ ringColor: rankColor, boxShadow: `0 0 30px ${rankColor}40` }}>
+            <AvatarFallback className="text-4xl md:text-5xl font-black text-slate-900" style={{ backgroundColor: bg }}>
+              {initials}
+            </AvatarFallback>
+          </Avatar>
+          
+          {/* Info */}
+          <div className="flex-1 min-w-0 w-full">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-4 mb-4">
+              <h1 className="text-3xl font-black truncate text-foreground tracking-tight">
+                @{profile.username}
+              </h1>
+              <Badge variant="outline" className="w-max uppercase tracking-wider font-bold shadow-sm" style={{ borderColor: rankColor, color: rankColor, backgroundColor: `${rankColor}10` }}>
                 {thresh.emoji} {profile.rank_tier} {profile.rank_sub}
-              </span>
+              </Badge>
             </div>
-            <div style={{ display: 'flex', gap: 24, marginBottom: 16, flexWrap: 'wrap' }}>
-              <span style={{ fontSize: 14, color: 'var(--iq-text-secondary)' }}>
-                <strong style={{ color: 'var(--iq-text-primary)' }}>{followerCount ?? 0}</strong> followers
-              </span>
-              <span style={{ fontSize: 14, color: 'var(--iq-text-secondary)' }}>
-                <strong style={{ color: 'var(--iq-text-primary)' }}>{followingCount ?? 0}</strong> following
-              </span>
-              <span style={{ fontSize: 14, color: 'var(--iq-text-secondary)' }}>
-                Joined <strong style={{ color: 'var(--iq-text-primary)' }}>{formatDateLong(profile.created_at)}</strong>
-              </span>
+
+            <div className="flex flex-wrap gap-x-8 gap-y-4 mb-8 text-sm text-muted-foreground font-medium">
+              <div className="flex items-center gap-2">
+                <Users className="w-4 h-4 text-primary" />
+                <span><strong className="text-foreground text-base tracking-tight">{followerCount ?? 0}</strong> followers</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <Users className="w-4 h-4 text-muted-foreground" />
+                <span><strong className="text-foreground text-base tracking-tight">{followingCount ?? 0}</strong> following</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <Calendar className="w-4 h-4 text-amber-500" />
+                <span>Joined <strong className="text-foreground">{formatDateLong(profile.created_at)}</strong></span>
+              </div>
             </div>
-            {/* XP bar */}
-            <div style={{ maxWidth: 360 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6, fontSize: 13 }}>
-                <span style={{ color: 'var(--iq-text-muted)' }}>XP Progress</span>
-                <span style={{ color: 'var(--iq-gold)', fontWeight: 700 }}>{formatXP(profile.total_xp ?? 0)} XP</span>
+
+            {/* Main XP Bar */}
+            <div className="max-w-md w-full">
+              <div className="flex justify-between items-end mb-2 text-sm">
+                <span className="font-semibold text-muted-foreground uppercase tracking-wider text-[11px]">XP Progress</span>
+                <span className="font-black text-amber-500">{formatXP(profile.total_xp ?? 0)} XP</span>
               </div>
-              <div className="iq-xp-bar-track">
-                <div className="iq-xp-bar-fill" style={{ width: `${pct}%` }} />
-              </div>
+              <Progress 
+                value={pct} 
+                className="h-2.5" 
+                indicatorClassName="bg-gradient-to-r from-amber-600 to-amber-500" 
+              />
             </div>
           </div>
-          {/* Follow button */}
+
+          {/* Action */}
           {followBtn && (
-            <form action={`/api/follow`} method="POST">
-              <input type="hidden" name="targetUserId" value={profile.id} />
-              <input type="hidden" name="action" value={followBtn.action} />
-              <button type="submit" className={`iq-btn ${followBtn.style}`}>
-                {followBtn.label}
-              </button>
-            </form>
+            <div className="w-full md:w-auto shrink-0 pt-2">
+               <form action={`/api/follow`} method="POST">
+                 <input type="hidden" name="targetUserId" value={profile.id} />
+                 <input type="hidden" name="action" value={followBtn.action} />
+                 <Button type="submit" variant={followBtn.variant} className="w-full md:w-auto font-bold px-8">
+                   <followBtn.icon className="w-4 h-4 mr-2" />
+                   {followBtn.label}
+                 </Button>
+               </form>
+            </div>
           )}
-        </div>
-      </div>
+        </CardContent>
+      </Card>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 24 }}>
-        {/* ── Stats ── */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-          <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap' }}>
-            <div className="iq-stat">
-              <div className="iq-stat-label">Workouts</div>
-              <div className="iq-stat-value">{sessionCount ?? 0}</div>
-              <div className="iq-stat-sub">Completed</div>
-            </div>
-            <div className="iq-stat">
-              <div className="iq-stat-label">Streak</div>
-              <div className="iq-stat-value" style={{ color: 'var(--iq-orange)' }}>{profile.streak_days ?? 0} 🔥</div>
-              <div className="iq-stat-sub">Day streak</div>
-            </div>
-            <div className="iq-stat">
-              <div className="iq-stat-label">Total XP</div>
-              <div className="iq-stat-value" style={{ color: 'var(--iq-gold)' }}>{formatXP(profile.total_xp ?? 0)}</div>
-              <div className="iq-stat-sub">All-time</div>
-            </div>
+      <div className="grid grid-cols-1 lg:grid-cols-2 lg:gap-8 xl:grid-cols-[1.2fr_1fr] gap-6">
+        
+        {/* Left Column */}
+        <div className="space-y-6">
+          {/* Quick Stats */}
+          <div className="grid grid-cols-3 gap-3">
+            <Card>
+              <CardContent className="p-4 sm:p-5 flex flex-col items-center justify-center text-center">
+                <Activity className="w-5 h-5 text-muted-foreground mb-2" />
+                <div className="text-2xl font-black">{sessionCount ?? 0}</div>
+                <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground mt-1">Workouts</div>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent className="p-4 sm:p-5 flex flex-col items-center justify-center text-center">
+                <Flame className="w-5 h-5 text-orange-500 mb-2" />
+                <div className="text-2xl font-black text-orange-500">{profile.streak_days ?? 0}</div>
+                <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground mt-1">Day Streak</div>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent className="p-4 sm:p-5 flex flex-col items-center justify-center text-center">
+                <Medal className="w-5 h-5 text-amber-500 mb-2" />
+                <div className="text-2xl font-black text-amber-500">{formatXP(profile.total_xp ?? 0)}</div>
+                <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground mt-1">Total XP</div>
+              </CardContent>
+            </Card>
           </div>
 
-          {/* Body metrics */}
+          {/* Body Metrics */}
           {(profile.height_cm || profile.weight_kg) && (
-            <div className="iq-card iq-card-sm">
-              <h3 style={{ fontSize: 14, fontWeight: 700, marginBottom: 12, color: 'var(--iq-text-secondary)' }}>📊 Body Metrics</h3>
-              <div style={{ display: 'flex', gap: 20, flexWrap: 'wrap' }}>
-                {profile.height_cm && <div><div style={{ fontSize: 11, color: 'var(--iq-text-muted)' }}>Height</div><div style={{ fontWeight: 700 }}>{profile.height_cm} cm</div></div>}
-                {profile.weight_kg && <div><div style={{ fontSize: 11, color: 'var(--iq-text-muted)' }}>Weight</div><div style={{ fontWeight: 700 }}>{profile.weight_kg} kg</div></div>}
-                {profile.bmi && <div><div style={{ fontSize: 11, color: 'var(--iq-text-muted)' }}>BMI</div><div style={{ fontWeight: 700 }}>{profile.bmi}</div></div>}
-                {profile.body_goal && <div><div style={{ fontSize: 11, color: 'var(--iq-text-muted)' }}>Goal</div><div style={{ fontWeight: 700, color: 'var(--iq-gold)' }}>{BODY_GOAL_LABELS[profile.body_goal] ?? profile.body_goal}</div></div>}
-              </div>
-            </div>
+            <Card>
+              <CardHeader className="pb-3 border-b border-border/50">
+                <CardTitle className="text-sm font-bold uppercase tracking-wider flex items-center gap-2 text-muted-foreground">
+                  <Target className="w-4 h-4" /> Body Metrics
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="p-5 flex flex-wrap gap-8">
+                {profile.height_cm && (
+                  <div className="space-y-1">
+                    <div className="text-[11px] font-bold uppercase text-muted-foreground flex items-center gap-1.5"><Ruler className="w-3.5 h-3.5" /> Height</div>
+                    <div className="text-lg font-bold">{profile.height_cm} cm</div>
+                  </div>
+                )}
+                {profile.weight_kg && (
+                  <div className="space-y-1">
+                    <div className="text-[11px] font-bold uppercase text-muted-foreground flex items-center gap-1.5"><Scale className="w-3.5 h-3.5" /> Weight</div>
+                    <div className="text-lg font-bold">{profile.weight_kg} kg</div>
+                  </div>
+                )}
+                {profile.bmi && (
+                  <div className="space-y-1">
+                    <div className="text-[11px] font-bold uppercase text-muted-foreground flex items-center gap-1.5"><Target className="w-3.5 h-3.5" /> BMI</div>
+                    <div className="text-lg font-bold">{profile.bmi}</div>
+                  </div>
+                )}
+                {profile.body_goal && (
+                  <div className="space-y-1">
+                    <div className="text-[11px] font-bold uppercase text-muted-foreground flex items-center gap-1.5"><Activity className="w-3.5 h-3.5" /> Goal</div>
+                    <div className="text-lg font-bold text-amber-500 capitalize">{BODY_GOAL_LABELS[profile.body_goal] ?? profile.body_goal}</div>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
           )}
 
-          {/* Focuses */}
+          {/* Training Focuses */}
           {focuses.length > 0 && (
-            <div className="iq-card iq-card-sm">
-              <h3 style={{ fontSize: 14, fontWeight: 700, marginBottom: 12, color: 'var(--iq-text-secondary)' }}>🎯 Training Focuses</h3>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+            <Card>
+              <CardHeader className="pb-3 border-b border-border/50">
+                <CardTitle className="text-sm font-bold uppercase tracking-wider flex items-center gap-2 text-muted-foreground">
+                   🎯 Training Focuses
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="p-5 flex flex-wrap gap-2">
                 {focuses.map(f => (
-                  <span key={f} style={{ padding: '4px 12px', background: 'var(--iq-bg-input)', color: 'var(--iq-text-secondary)', border: '1px solid var(--iq-border-subtle)', borderRadius: 999, fontSize: 13, fontWeight: 500 }}>
+                  <Badge key={f} variant="secondary" className="px-3 py-1 text-xs font-semibold rounded-full border border-border/50">
                     {FOCUS_LABELS[f] ?? f}
-                  </span>
+                  </Badge>
                 ))}
-              </div>
-            </div>
+              </CardContent>
+            </Card>
           )}
         </div>
 
-        {/* ── Right: Badges + PRs ── */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-          {/* Badges */}
-          <div className="iq-card">
-            <h3 className="iq-section-title">🏅 Badges ({profile.user_badges?.length ?? 0})</h3>
-            {profile.user_badges?.length === 0 ? (
-              <div className="iq-empty" style={{ padding: '20px 0' }}>No badges yet. Start training!</div>
-            ) : (
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(80px, 1fr))', gap: 12 }}>
-                {(profile.user_badges ?? []).map(b => (
-                  <div key={b.id} style={{ textAlign: 'center', padding: 10, background: 'var(--iq-bg-input)', borderRadius: 'var(--iq-radius)', border: '1px solid var(--iq-border-subtle)' }}>
-                    <div style={{ fontSize: 28, marginBottom: 4 }}>{BADGE_EMOJIS[b.badge_definitions?.slug] ?? '🏅'}</div>
-                    <div style={{ fontSize: 11, color: 'var(--iq-text-secondary)', fontWeight: 500, lineHeight: 1.3 }}>{b.badge_definitions?.name}</div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
+        {/* Right Column */}
+        <div className="space-y-6">
+          
+          {/* Badges Collection */}
+          <Card className="h-auto md:h-full max-h-[400px] flex flex-col">
+            <CardHeader className="pb-4 border-b">
+              <CardTitle className="text-base font-bold flex items-center gap-2">
+                 🏅 Badges <Badge variant="secondary" className="ml-1">{profile.user_badges?.length ?? 0}</Badge>
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="p-5 flex-1 overflow-y-auto">
+               {profile.user_badges?.length === 0 ? (
+                <div className="flex flex-col items-center justify-center h-full text-center text-muted-foreground py-8">
+                  <Medal className="w-12 h-12 text-muted/30 mb-3" />
+                  <p className="text-sm font-medium">No badges yet.</p>
+                  <p className="text-xs mt-1">Start training to earn them!</p>
+                </div>
+              ) : (
+                <div className="grid grid-cols-3 sm:grid-cols-4 gap-3">
+                  {(profile.user_badges ?? []).map(b => (
+                    <div key={b.id} className="group relative flex flex-col items-center justify-center p-3 sm:p-4 rounded-xl bg-secondary/30 hover:bg-secondary border transition-colors">
+                      <div className="text-3xl mb-2 filter drop-shadow-sm group-hover:scale-110 transition-transform">
+                         {BADGE_EMOJIS[b.badge_definitions?.slug] ?? '🏅'}
+                      </div>
+                      <div className="text-[10px] sm:text-xs font-semibold text-center leading-tight line-clamp-2">
+                         {b.badge_definitions?.name}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
 
           {/* Personal Records */}
-          <div className="iq-card">
-            <h3 className="iq-section-title">💥 Personal Records</h3>
-            {!prList || prList.length === 0 ? (
-              <div className="iq-empty" style={{ padding: '20px 0' }}>No PRs recorded yet.</div>
-            ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                {prList.map((pr, i) => (
-                  <div key={i} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 14px', background: 'var(--iq-bg-input)', borderRadius: 'var(--iq-radius-sm)', border: '1px solid var(--iq-border-subtle)' }}>
-                    <div>
-                      <div style={{ fontWeight: 600, fontSize: 14, color: 'var(--iq-text-primary)' }}>{pr.exercise_name}</div>
-                      <div style={{ fontSize: 12, color: 'var(--iq-text-muted)' }}>{pr.weight_kg} kg × {pr.reps} reps</div>
+          <Card>
+            <CardHeader className="pb-2 border-b">
+              <CardTitle className="text-base font-bold flex items-center gap-2">
+                 💥 Personal Records
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="p-0">
+              {!prList || prList.length === 0 ? (
+                <div className="p-8 text-center text-muted-foreground text-sm font-medium">
+                  No PRs recorded yet.
+                </div>
+              ) : (
+                <div className="flex flex-col">
+                  {prList.map((pr, i) => (
+                    <div key={i} className="flex justify-between items-center px-5 py-4 border-b last:border-0 hover:bg-muted/50 transition-colors">
+                      <div>
+                        <div className="font-bold text-sm text-foreground">{pr.exercise_name}</div>
+                        <div className="text-xs text-muted-foreground mt-0.5 font-medium">{pr.weight_kg} kg × {pr.reps} reps</div>
+                      </div>
+                      <Badge variant="outline" className="bg-amber-500/10 text-amber-500 border-amber-500/20 font-black tracking-widest text-[10px] uppercase">
+                        🏆 PR
+                      </Badge>
                     </div>
-                    <span style={{ fontSize: 12, color: 'var(--iq-gold)', fontWeight: 600 }}>🏆 PR</span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
         </div>
+
       </div>
     </div>
   )
