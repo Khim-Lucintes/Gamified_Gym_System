@@ -1,5 +1,5 @@
 import { requireUser, ok, apiError } from '@/lib/api-auth'
-import { startWorkoutSession } from '@/lib/services/session.service'
+import { startOrResumeSession } from '@/lib/services/session.service'
 
 /**
  * POST /api/session/start
@@ -11,7 +11,7 @@ import { startWorkoutSession } from '@/lib/services/session.service'
  */
 export async function POST(request) {
   try {
-    const user = await requireUser()
+    const { user } = await requireUser()
     const body = await request.json()
     const { workoutId, notes = '' } = body
 
@@ -19,7 +19,7 @@ export async function POST(request) {
       return apiError('workoutId is required', 400, 'MISSING_FIELD')
     }
 
-    const session = await startWorkoutSession(user.id, workoutId, notes)
+    const { session } = await startOrResumeSession(user.id, workoutId, notes)
     return ok({ session }, 201)
   } catch (err) {
     if (err instanceof Response) return err
