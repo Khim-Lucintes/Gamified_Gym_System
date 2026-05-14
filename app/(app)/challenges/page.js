@@ -1,192 +1,166 @@
 import { createClient } from '@/lib/supabase/server'
 import { getLiveChallenges, getUserChallengeEntries } from '@/lib/repositories/challenge'
-import { formatCountdown } from '@/lib/utils/formatters'
-import Link from 'next/link'
-import { Card, CardHeader, CardTitle, CardContent, CardFooter } from "@/components/ui/card"
-import { Badge } from "@/components/ui/badge"
-import { Progress } from "@/components/ui/progress"
-import { Button } from "@/components/ui/button"
-import { Trophy, Clock, Target, CheckCircle2, CheckCircle } from 'lucide-react'
+import ChallengeCard from '@/components/challenge/ChallengeCard'
+import { redirect } from 'next/navigation'
+import { Trophy, Target, Zap } from 'lucide-react'
 
 export const metadata = { title: 'Challenges — IronQuest' }
 
+const DIFF_COLORS = {
+  easy:   '#10b981',
+  medium: '#f59e0b',
+  hard:   '#ef4444',
+  boss:   '#8b5cf6',
+}
 const DIFF_ICONS = { easy: '🟢', medium: '🟡', hard: '🔴', boss: '💀' }
 const DIFF_XP    = { easy: 150, medium: 300, hard: 450, boss: 600 }
-
-const getDifficultyColor = (diff) => {
-  switch (diff) {
-    case 'easy': return 'bg-green-500/15 text-green-500 hover:bg-green-500/25 border-green-500/30'
-    case 'medium': return 'bg-amber-500/15 text-amber-500 hover:bg-amber-500/25 border-amber-500/30'
-    case 'hard': return 'bg-red-500/15 text-red-500 hover:bg-red-500/25 border-red-500/30'
-    case 'boss': return 'bg-purple-500/15 text-purple-500 hover:bg-purple-500/25 border-purple-500/30'
-    default: return ''
-  }
-}
-
-function ChallengeCard({ challenge, entry }) {
-  const joined    = !!entry
-  const completed = entry?.completed ?? false
-  const progress  = entry?.progress ?? {}
-  const pct       = typeof progress.percent === 'number' ? progress.percent : (completed ? 100 : 0)
-  const expires   = formatCountdown(challenge.expires_at)
-  const isExpired = challenge.expires_at && new Date(challenge.expires_at) < new Date()
-
-  return (
-    <Card className={`relative overflow-hidden transition-all duration-300 flex flex-col h-full hover:shadow-md hover:border-border/80 ${
-      completed ? 'border-green-500/30 bg-green-500/[0.02]' : ''
-    }`}>
-      {/* Accent Top Border */}
-      <div className={`absolute top-0 inset-x-0 h-1 ${
-        completed ? 'bg-green-500' : 'bg-muted-foreground/20'
-      }`} />
-      
-      <CardContent className="p-5 pt-6 flex-1 flex flex-col gap-4">
-        <div className="flex justify-between items-start gap-4">
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-2 mb-2">
-              <span className="text-xl">{DIFF_ICONS[challenge.difficulty] ?? '🟢'}</span>
-              <Badge variant="outline" className={`capitalize font-bold border ${getDifficultyColor(challenge.difficulty)}`}>
-                {challenge.difficulty}
-              </Badge>
-              {completed && (
-                <Badge variant="outline" className="bg-green-500/15 text-green-500 border-green-500/30 uppercase tracking-widest text-[10px] py-0">
-                  <CheckCircle2 className="w-3 h-3 mr-1" /> Done
-                </Badge>
-              )}
-            </div>
-            <h3 className="text-lg font-bold leading-tight line-clamp-2 pr-2">
-              {challenge.title}
-            </h3>
-          </div>
-          <div className="text-right shrink-0">
-            <div className="text-2xl font-black text-amber-500 tracking-tight">+{challenge.xp_reward}</div>
-            <div className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest mt-0.5">XP Reward</div>
-          </div>
-        </div>
-
-        {challenge.description && (
-          <p className="text-sm text-muted-foreground line-clamp-3">
-            {challenge.description}
-          </p>
-        )}
-
-        {/* Spacer to push progress/footer to bottom */}
-        <div className="flex-1" />
-
-        {joined && (
-          <div className="space-y-2 mt-2">
-            <div className="flex justify-between text-xs font-semibold text-muted-foreground">
-              <span>Progress</span>
-              <span>{pct}%</span>
-            </div>
-            <Progress 
-              value={pct} 
-              className="h-2 bg-secondary" 
-              indicatorClassName={completed ? 'bg-green-500' : 'bg-amber-500'} 
-            />
-          </div>
-        )}
-      </CardContent>
-
-      <CardFooter className="p-4 pt-1 flex justify-between items-center bg-card mix-blend-overlay border-t mt-auto">
-        <div className={`flex items-center gap-1.5 text-xs font-medium ${isExpired ? 'text-destructive' : 'text-muted-foreground'}`}>
-           <Clock className="w-3.5 h-3.5" /> {expires}
-        </div>
-        
-        {!completed && !isExpired && (
-          <form action={`/api/challenges/${challenge.id}/join`} method="POST">
-            <Button
-              type="submit"
-              variant={joined ? "secondary" : "default"}
-              size="sm"
-              disabled={joined}
-              className={`font-semibold ${joined ? '' : 'bg-amber-500 hover:bg-amber-400 text-slate-900'}`}
-            >
-              {joined ? <><CheckCircle className="w-4 h-4 mr-1.5" /> Joined</> : 'Join Challenge'}
-            </Button>
-          </form>
-        )}
-        
-        {completed && (
-          <span className="text-sm font-bold text-green-500 flex items-center gap-1.5">
-            <CheckCircle2 className="w-4 h-4" /> Completed!
-          </span>
-        )}
-      </CardFooter>
-    </Card>
-  )
-}
 
 export default async function ChallengesPage() {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return null
+  if (!user) redirect('/login')
 
   const [challenges, entries] = await Promise.all([
     getLiveChallenges().catch(() => []),
     getUserChallengeEntries(user.id).catch(() => []),
   ])
 
-  const entryMap = Object.fromEntries(entries.map(e => [e.challenge_id, e]))
-  const joined    = challenges.filter(c => entryMap[c.id])
+  const entryMap  = Object.fromEntries(entries.map(e => [e.challenge_id, e]))
+  const joined    = challenges.filter(c =>  entryMap[c.id])
   const available = challenges.filter(c => !entryMap[c.id])
+  const completed = joined.filter(c => entryMap[c.id]?.completed)
 
   return (
-    <div className="animate-in fade-in duration-500 p-2 sm:p-0 mb-10">
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 mb-10 border-b pb-6">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight flex items-center gap-3">
-            <Target className="w-8 h-8 text-amber-500" /> Challenges
+    <div style={{ animation: 'fadeIn 0.4s ease', paddingBottom: 60 }}>
+      <style>{`@keyframes fadeIn { from { opacity:0; transform:translateY(8px) } to { opacity:1; transform:none } }`}</style>
+
+      {/* ── Page Header ─────────────────────────────────────── */}
+      <div style={{
+        display: 'flex', flexDirection: 'column', gap: 4,
+        borderBottom: '1px solid rgba(255,255,255,0.08)',
+        paddingBottom: 24, marginBottom: 36,
+      }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          <Target size={32} color="#f59e0b" strokeWidth={2.5} />
+          <h1 style={{ fontSize: 30, fontWeight: 900, color: '#f3f4f6', margin: 0 }}>
+            Challenges
           </h1>
-          <p className="text-muted-foreground mt-2 font-medium">
-            {challenges.length} active challenges · {joined.length} joined
-          </p>
         </div>
-        
-        <div className="flex flex-wrap gap-2 md:max-w-xs">
+        <p style={{ color: '#6b7280', margin: 0, fontSize: 14, fontWeight: 500 }}>
+          {challenges.length} active · {joined.length} joined · {completed.length} completed
+        </p>
+
+        {/* Difficulty legend */}
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
           {Object.entries(DIFF_ICONS).map(([d, icon]) => (
-            <Badge key={d} variant="outline" className={`py-1 text-xs font-bold border-2 ${getDifficultyColor(d)}`}>
-              {icon} {d} <span className="opacity-70 ml-1">· +{DIFF_XP[d]} XP</span>
-            </Badge>
+            <span key={d} style={{
+              background: `${DIFF_COLORS[d]}18`,
+              border: `1px solid ${DIFF_COLORS[d]}40`,
+              color: DIFF_COLORS[d],
+              padding: '4px 12px', borderRadius: 20,
+              fontSize: 12, fontWeight: 700,
+              display: 'flex', alignItems: 'center', gap: 5,
+            }}>
+              {icon} {d} <span style={{ opacity: 0.65 }}>· +{DIFF_XP[d]} XP</span>
+            </span>
           ))}
         </div>
       </div>
 
-      {challenges.length === 0 ? (
-        <Card className="border-dashed bg-muted/50">
-          <CardContent className="flex flex-col items-center justify-center p-16 text-center text-muted-foreground">
-            <Trophy className="h-16 w-16 text-muted-foreground/30 mb-4" />
-            <p className="text-lg font-bold text-foreground">No active challenges right now</p>
-            <p className="mt-1">Check back soon for new objectives!</p>
-          </CardContent>
-        </Card>
-      ) : (
-        <div className="space-y-12">
-          {/* Active Challenges */}
-          {joined.length > 0 && (
-            <div className="space-y-4">
-              <h2 className="text-xl font-bold flex items-center gap-2">
-                ⚔️ Your Active Challenges
-              </h2>
-              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
-                {joined.map(c => <ChallengeCard key={c.id} challenge={c} entry={entryMap[c.id]} />)}
-              </div>
-            </div>
-          )}
-
-          {/* Available Challenges */}
-          {available.length > 0 && (
-            <div className="space-y-4">
-              <h2 className="text-xl font-bold flex items-center gap-2 pt-4">
-                🎯 Available Challenges
-              </h2>
-              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
-                {available.map(c => <ChallengeCard key={c.id} challenge={c} entry={null} />)}
-              </div>
-            </div>
-          )}
+      {/* ── Empty state ─────────────────────────────────────── */}
+      {challenges.length === 0 && (
+        <div style={{
+          border: '1px dashed rgba(255,255,255,0.12)',
+          borderRadius: 16, padding: '64px 32px',
+          display: 'flex', flexDirection: 'column',
+          alignItems: 'center', gap: 12, textAlign: 'center',
+        }}>
+          <Trophy size={52} color="rgba(255,255,255,0.15)" />
+          <p style={{ color: '#f3f4f6', fontWeight: 700, fontSize: 18, margin: 0 }}>No active challenges right now</p>
+          <p style={{ color: '#6b7280', margin: 0 }}>Check back soon — new objectives are posted regularly!</p>
         </div>
       )}
+
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 44 }}>
+
+        {/* ── Your Active Challenges ───────────────────────── */}
+        {joined.length > 0 && (
+          <section>
+            <h2 style={{
+              fontSize: 18, fontWeight: 800, color: '#f3f4f6',
+              marginBottom: 20, display: 'flex', alignItems: 'center', gap: 8,
+            }}>
+              ⚔️ Your Active Challenges
+              <span style={{
+                background: 'rgba(245,158,11,0.15)', color: '#f59e0b',
+                border: '1px solid rgba(245,158,11,0.3)',
+                padding: '1px 10px', borderRadius: 99, fontSize: 13, fontWeight: 700,
+              }}>
+                {joined.length}
+              </span>
+            </h2>
+            <div style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))',
+              gap: 20,
+            }}>
+              {joined.map(c => (
+                <ChallengeCard key={c.id} challenge={c} entry={entryMap[c.id]} />
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* ── Available Challenges ─────────────────────────── */}
+        {available.length > 0 && (
+          <section>
+            <h2 style={{
+              fontSize: 18, fontWeight: 800, color: '#f3f4f6',
+              marginBottom: 20, display: 'flex', alignItems: 'center', gap: 8,
+            }}>
+              🎯 Available Challenges
+              <span style={{
+                background: 'rgba(99,102,241,0.15)', color: '#818cf8',
+                border: '1px solid rgba(99,102,241,0.3)',
+                padding: '1px 10px', borderRadius: 99, fontSize: 13, fontWeight: 700,
+              }}>
+                {available.length}
+              </span>
+            </h2>
+            <div style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))',
+              gap: 20,
+            }}>
+              {available.map(c => (
+                <ChallengeCard key={c.id} challenge={c} entry={null} />
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* ── XP note ─────────────────────────────────────── */}
+        {challenges.length > 0 && (
+          <div style={{
+            background: 'rgba(245,158,11,0.07)',
+            border: '1px solid rgba(245,158,11,0.2)',
+            borderRadius: 12, padding: '14px 20px',
+            display: 'flex', alignItems: 'flex-start', gap: 12,
+          }}>
+            <Zap size={18} color="#f59e0b" style={{ flexShrink: 0, marginTop: 1 }} />
+            <div>
+              <p style={{ color: '#fcd34d', fontWeight: 700, fontSize: 13, margin: '0 0 2px' }}>
+                Auto-tracked challenges
+              </p>
+              <p style={{ color: '#9ca3af', fontSize: 12, margin: 0 }}>
+                Session-based, set-count, PR, and volume challenges update automatically
+                when you complete a workout. Hit the goal and they'll complete themselves!
+                For other challenge types, use the "Mark Complete" button.
+              </p>
+            </div>
+          </div>
+        )}
+      </div>
     </div>
   )
 }

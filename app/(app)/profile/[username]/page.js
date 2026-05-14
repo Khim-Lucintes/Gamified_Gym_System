@@ -1,17 +1,83 @@
 import { createClient } from '@/lib/supabase/server'
 import { getRankColor, RANK_THRESHOLDS, BODY_GOAL_LABELS, FOCUS_LABELS } from '@/lib/utils/constants'
-import { formatXP, formatDateLong, getInitials, avatarColor } from '@/lib/utils/formatters'
+import { formatXP, formatDateLong, formatDuration, timeAgo, getInitials, avatarColor } from '@/lib/utils/formatters'
+import { getRecentSessions } from '@/lib/repositories/social'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card"
-import { Badge } from "@/components/ui/badge"
-import { Progress } from "@/components/ui/progress"
-import { Avatar, AvatarFallback } from "@/components/ui/avatar"
-import { Button } from "@/components/ui/button"
-import { Medal, Flame, Activity, Users, UserPlus, Heart, Check, Trash2, Calendar, Target, Scale, Ruler } from "lucide-react"
+import FollowButton from '@/components/social/FollowButton'
 
 export async function generateMetadata({ params }) {
-  return { title: `@${params.username} — IronQuest` }
+  const { username } = await params
+  return { title: `@${username} — IronQuest` }
+}
+
+// ── Rank badge pill ──────────────────────────────────────────────────────────
+function RankBadge({ tier, sub }) {
+  const color  = getRankColor(tier)
+  const thresh = RANK_THRESHOLDS[tier] ?? {}
+  return (
+    <span style={{
+      background: `${color}18`, color,
+      border: `1px solid ${color}45`,
+      padding: '4px 12px', borderRadius: 99,
+      fontSize: 12, fontWeight: 800,
+      textTransform: 'uppercase', letterSpacing: '0.06em',
+      display: 'inline-flex', alignItems: 'center', gap: 5,
+    }}>
+      {thresh.emoji} {tier} {sub}
+    </span>
+  )
+}
+
+// ── Stat chip ────────────────────────────────────────────────────────────────
+function StatChip({ icon, value, label, color }) {
+  return (
+    <div style={{
+      background: 'rgba(255,255,255,0.04)',
+      border: '1px solid rgba(255,255,255,0.09)',
+      borderRadius: 12, padding: '14px 10px',
+      display: 'flex', flexDirection: 'column',
+      alignItems: 'center', gap: 4,
+    }}>
+      <span style={{ fontSize: 18 }}>{icon}</span>
+      <div style={{ fontSize: 22, fontWeight: 900, color: color ?? '#f3f4f6' }}>{value}</div>
+      <div style={{ fontSize: 10, fontWeight: 700, color: '#6b7280', textTransform: 'uppercase', letterSpacing: '0.07em' }}>{label}</div>
+    </div>
+  )
+}
+
+// ── Section card ─────────────────────────────────────────────────────────────
+function SectionCard({ title, children, extra }) {
+  return (
+    <div style={{
+      background: '#111827',
+      border: '1px solid rgba(255,255,255,0.08)',
+      borderRadius: 16, overflow: 'hidden',
+    }}>
+      <div style={{
+        padding: '14px 20px',
+        borderBottom: '1px solid rgba(255,255,255,0.07)',
+        display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+      }}>
+        <h2 style={{ margin: 0, fontSize: 14, fontWeight: 700, color: '#9ca3af', textTransform: 'uppercase', letterSpacing: '0.07em' }}>
+          {title}
+        </h2>
+        {extra}
+      </div>
+      <div>{children}</div>
+    </div>
+  )
+}
+
+// ── XP reason display ────────────────────────────────────────────────────────
+const XP_REASON_LABELS = {
+  workout_complete:  { label: 'Completed a workout',   icon: '🏋️' },
+  personal_record:   { label: 'Set a Personal Record', icon: '💥' },
+  streak_7d:         { label: '7-Day Streak Bonus',    icon: '🔥' },
+  streak_30d:        { label: '30-Day Streak Bonus',   icon: '🔥🔥' },
+  challenge_complete:{ label: 'Completed a Challenge', icon: '🏆' },
+  rank_up_bonus:     { label: 'Ranked Up!',            icon: '⬆️' },
+  set_logged:        { label: 'Sets logged',            icon: '✅' },
 }
 
 export default async function ProfilePage({ params }) {
@@ -19,12 +85,12 @@ export default async function ProfilePage({ params }) {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
 
-  // Fetch target user
+  // ── Fetch target profile ──────────────────────────────────────────────────
   const { data: profile, error } = await supabase
     .from('profiles')
     .select(`
       id, username, rank_tier, rank_sub, total_xp, streak_days,
-      body_goal, height_cm, weight_kg, bmi, created_at,
+      body_goal, height_cm, weight_kg, bmi, created_at, is_public,
       profile_focuses ( focus ),
       user_badges (
         id, earned_at,
@@ -36,21 +102,29 @@ export default async function ProfilePage({ params }) {
 
   if (error || !profile) notFound()
 
-  // Session stats
-  const { count: sessionCount } = await supabase
-    .from('workout_sessions')
-    .select('id', { count: 'exact', head: true })
-    .eq('user_id', profile.id)
-    .not('completed_at', 'is', null)
+  // ── Parallel data fetches ─────────────────────────────────────────────────
+  const [
+    { count: sessionCount },
+    { data: prList },
+    { count: followerCount },
+    { count: followingCount },
+    recentSessions,
+  ] = await Promise.all([
+    supabase.from('workout_sessions')
+      .select('id', { count: 'exact', head: true })
+      .eq('user_id', profile.id)
+      .not('completed_at', 'is', null),
+    supabase.from('personal_records')
+      .select('exercise_name, weight_kg, reps, achieved_at')
+      .eq('user_id', profile.id)
+      .order('achieved_at', { ascending: false })
+      .limit(6),
+    supabase.from('follows').select('follower_id', { count: 'exact', head: true }).eq('following_id', profile.id),
+    supabase.from('follows').select('following_id', { count: 'exact', head: true }).eq('follower_id', profile.id),
+    getRecentSessions(profile.id, 5).catch(() => []),
+  ])
 
-  const { data: prList } = await supabase
-    .from('personal_records')
-    .select('exercise_name, weight_kg, reps, achieved_at')
-    .eq('user_id', profile.id)
-    .order('achieved_at', { ascending: false })
-    .limit(6)
-
-  // Follow state
+  // ── Follow state ──────────────────────────────────────────────────────────
   let followState = 'self'
   if (user && user.id !== profile.id) {
     const [a2b, b2a] = await Promise.all([
@@ -62,28 +136,14 @@ export default async function ProfilePage({ params }) {
     followState = isFollowing && isFollower ? 'friends' : isFollowing ? 'following' : isFollower ? 'follower' : 'none'
   }
 
-  // Follower counts
-  const [{ count: followerCount }, { count: followingCount }] = await Promise.all([
-    supabase.from('follows').select('follower_id', { count: 'exact', head: true }).eq('following_id', profile.id),
-    supabase.from('follows').select('following_id', { count: 'exact', head: true }).eq('follower_id', profile.id),
-  ])
-
+  // ── Derived display values ────────────────────────────────────────────────
   const rankColor = getRankColor(profile.rank_tier)
-  const thresh    = RANK_THRESHOLDS[profile.rank_tier]
+  const thresh    = RANK_THRESHOLDS[profile.rank_tier] ?? { min: 0, max: 1000 }
   const xpInTier  = Math.max(0, (profile.total_xp ?? 0) - thresh.min)
-  const pct       = Math.min(100, Math.round((xpInTier / (thresh.max - thresh.min)) * 100))
+  const pct       = Math.min(100, Math.round((xpInTier / Math.max(1, thresh.max - thresh.min)) * 100))
   const bg        = avatarColor(profile.username)
   const initials  = getInitials(profile.username)
   const focuses   = (profile.profile_focuses ?? []).map(f => f.focus)
-
-  const FOLLOW_BTN = {
-    self:      null,
-    none:      { label: 'Follow', icon: UserPlus, variant: 'default', action: 'follow' },
-    following: { label: 'Following', icon: Check, variant: 'outline', action: 'unfollow' },
-    follower:  { label: 'Follow Back', icon: UserPlus, variant: 'default', action: 'follow' },
-    friends:   { label: 'Friends', icon: Heart, variant: 'outline', action: 'unfollow' },
-  }
-  const followBtn = FOLLOW_BTN[followState]
 
   const BADGE_EMOJIS = {
     first_workout: '⚡', streak_7: '🔥', streak_30: '🔥🔥', first_pr: '💥', pr_10: '🏅',
@@ -93,229 +153,282 @@ export default async function ProfilePage({ params }) {
   }
 
   return (
-    <div className="animate-in fade-in duration-500 p-2 sm:p-0 mb-10 space-y-6">
-      
-      {/* Profile Header Hero */}
-      <Card className="relative overflow-hidden border-border" style={{ borderColor: `${rankColor}40` }}>
-        <div 
-          className="absolute inset-0 opacity-10 pointer-events-none"
-          style={{ background: `linear-gradient(135deg, transparent 0%, ${rankColor} 100%)` }}
-        />
-        <CardContent className="p-6 md:p-10 flex flex-col md:flex-row gap-8 items-start relative z-10">
-          
+    <div style={{ animation: 'fadeIn 0.4s ease', paddingBottom: 60 }}>
+      <style>{`@keyframes fadeIn { from { opacity:0; transform:translateY(6px) } to { opacity:1; transform:none } }`}</style>
+
+      {/* ── Hero Card ──────────────────────────────────────────────────────── */}
+      <div style={{
+        background: `linear-gradient(135deg, #111827 0%, ${rankColor}18 100%)`,
+        border: `1px solid ${rankColor}30`,
+        borderRadius: 20, padding: '32px 28px',
+        marginBottom: 24, position: 'relative', overflow: 'hidden',
+      }}>
+        {/* Glow */}
+        <div style={{
+          position: 'absolute', top: -60, right: -60, width: 200, height: 200,
+          background: `radial-gradient(circle, ${rankColor}25 0%, transparent 70%)`,
+          pointerEvents: 'none',
+        }} />
+
+        <div style={{ display: 'flex', gap: 24, alignItems: 'flex-start', flexWrap: 'wrap' }}>
           {/* Avatar */}
-          <Avatar className="h-28 w-28 md:h-36 md:w-36 shrink-0 ring-4 shadow-xl" style={{ ringColor: rankColor, boxShadow: `0 0 30px ${rankColor}40` }}>
-            <AvatarFallback className="text-4xl md:text-5xl font-black text-slate-900" style={{ backgroundColor: bg }}>
-              {initials}
-            </AvatarFallback>
-          </Avatar>
-          
+          <div style={{
+            width: 96, height: 96, borderRadius: '50%',
+            background: bg, flexShrink: 0,
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            fontSize: 32, fontWeight: 900, color: '#111',
+            boxShadow: `0 0 0 4px ${rankColor}50, 0 0 24px ${rankColor}30`,
+          }}>
+            {initials}
+          </div>
+
           {/* Info */}
-          <div className="flex-1 min-w-0 w-full">
-            <div className="flex flex-col sm:flex-row sm:items-center gap-4 mb-4">
-              <h1 className="text-3xl font-black truncate text-foreground tracking-tight">
+          <div style={{ flex: 1, minWidth: 200 }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10, marginBottom: 8 }}>
+              <h1 style={{ fontSize: 26, fontWeight: 900, color: '#f3f4f6', margin: 0 }}>
                 @{profile.username}
               </h1>
-              <Badge variant="outline" className="w-max uppercase tracking-wider font-bold shadow-sm" style={{ borderColor: rankColor, color: rankColor, backgroundColor: `${rankColor}10` }}>
-                {thresh.emoji} {profile.rank_tier} {profile.rank_sub}
-              </Badge>
+              <RankBadge tier={profile.rank_tier} sub={profile.rank_sub} />
             </div>
 
-            <div className="flex flex-wrap gap-x-8 gap-y-4 mb-8 text-sm text-muted-foreground font-medium">
-              <div className="flex items-center gap-2">
-                <Users className="w-4 h-4 text-primary" />
-                <span><strong className="text-foreground text-base tracking-tight">{followerCount ?? 0}</strong> followers</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <Users className="w-4 h-4 text-muted-foreground" />
-                <span><strong className="text-foreground text-base tracking-tight">{followingCount ?? 0}</strong> following</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <Calendar className="w-4 h-4 text-amber-500" />
-                <span>Joined <strong className="text-foreground">{formatDateLong(profile.created_at)}</strong></span>
-              </div>
+            {/* Follower links */}
+            <div style={{ display: 'flex', gap: 20, marginBottom: 16, flexWrap: 'wrap' }}>
+              <Link href={`/profile/${username}/followers`} style={{
+                color: '#9ca3af', fontWeight: 600, fontSize: 13,
+                textDecoration: 'none', transition: 'color 0.15s',
+              }}>
+                <strong style={{ color: '#f3f4f6', fontSize: 15 }}>{followerCount ?? 0}</strong> followers
+              </Link>
+              <Link href={`/profile/${username}/following`} style={{
+                color: '#9ca3af', fontWeight: 600, fontSize: 13,
+                textDecoration: 'none', transition: 'color 0.15s',
+              }}>
+                <strong style={{ color: '#f3f4f6', fontSize: 15 }}>{followingCount ?? 0}</strong> following
+              </Link>
+              <span style={{ color: '#6b7280', fontSize: 13 }}>
+                Joined {formatDateLong(profile.created_at)}
+              </span>
             </div>
 
-            {/* Main XP Bar */}
-            <div className="max-w-md w-full">
-              <div className="flex justify-between items-end mb-2 text-sm">
-                <span className="font-semibold text-muted-foreground uppercase tracking-wider text-[11px]">XP Progress</span>
-                <span className="font-black text-amber-500">{formatXP(profile.total_xp ?? 0)} XP</span>
+            {/* XP Progress bar */}
+            <div style={{ maxWidth: 380 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
+                <span style={{ fontSize: 11, fontWeight: 700, color: '#6b7280', textTransform: 'uppercase', letterSpacing: '0.07em' }}>
+                  XP Progress
+                </span>
+                <span style={{ fontSize: 13, fontWeight: 900, color: '#f59e0b' }}>
+                  {formatXP(profile.total_xp ?? 0)} XP
+                </span>
               </div>
-              <Progress 
-                value={pct} 
-                className="h-2.5" 
-                indicatorClassName="bg-gradient-to-r from-amber-600 to-amber-500" 
-              />
+              <div style={{ height: 8, background: 'rgba(255,255,255,0.1)', borderRadius: 99, overflow: 'hidden' }}>
+                <div style={{
+                  height: '100%', width: `${pct}%`,
+                  background: `linear-gradient(90deg, ${rankColor}, ${rankColor}aa)`,
+                  borderRadius: 99, transition: 'width 1s ease',
+                }} />
+              </div>
             </div>
           </div>
 
-          {/* Action */}
-          {followBtn && (
-            <div className="w-full md:w-auto shrink-0 pt-2">
-               <form action={`/api/follow`} method="POST">
-                 <input type="hidden" name="targetUserId" value={profile.id} />
-                 <input type="hidden" name="action" value={followBtn.action} />
-                 <Button type="submit" variant={followBtn.variant} className="w-full md:w-auto font-bold px-8">
-                   <followBtn.icon className="w-4 h-4 mr-2" />
-                   {followBtn.label}
-                 </Button>
-               </form>
+          {/* Follow Button */}
+          {user && (
+            <div style={{ flexShrink: 0, paddingTop: 4 }}>
+              <FollowButton targetUserId={profile.id} initialState={followState} />
             </div>
           )}
-        </CardContent>
-      </Card>
+        </div>
+      </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 lg:gap-8 xl:grid-cols-[1.2fr_1fr] gap-6">
-        
-        {/* Left Column */}
-        <div className="space-y-6">
-          {/* Quick Stats */}
-          <div className="grid grid-cols-3 gap-3">
-            <Card>
-              <CardContent className="p-4 sm:p-5 flex flex-col items-center justify-center text-center">
-                <Activity className="w-5 h-5 text-muted-foreground mb-2" />
-                <div className="text-2xl font-black">{sessionCount ?? 0}</div>
-                <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground mt-1">Workouts</div>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardContent className="p-4 sm:p-5 flex flex-col items-center justify-center text-center">
-                <Flame className="w-5 h-5 text-orange-500 mb-2" />
-                <div className="text-2xl font-black text-orange-500">{profile.streak_days ?? 0}</div>
-                <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground mt-1">Day Streak</div>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardContent className="p-4 sm:p-5 flex flex-col items-center justify-center text-center">
-                <Medal className="w-5 h-5 text-amber-500 mb-2" />
-                <div className="text-2xl font-black text-amber-500">{formatXP(profile.total_xp ?? 0)}</div>
-                <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground mt-1">Total XP</div>
-              </CardContent>
-            </Card>
-          </div>
+      {/* ── Quick Stats ──────────────────────────────────────────────────────── */}
+      <div style={{
+        display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)',
+        gap: 12, marginBottom: 24,
+      }}>
+        <StatChip icon="🏋️" value={sessionCount ?? 0} label="Workouts" />
+        <StatChip icon="🔥" value={profile.streak_days ?? 0} label="Day Streak" color="#f97316" />
+        <StatChip icon="💥" value={prList?.length ?? 0} label="PRs" color="#f59e0b" />
+      </div>
+
+      {/* ── Main Grid ────────────────────────────────────────────────────────── */}
+      <div style={{
+        display: 'grid',
+        gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))',
+        gap: 20,
+      }}>
+
+        {/* Left column */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+
+          {/* Recent Activity */}
+          <SectionCard
+            title="Recent Workouts"
+            extra={recentSessions.length > 0 && (
+              <span style={{ fontSize: 11, color: '#6b7280', fontWeight: 600 }}>
+                Last {recentSessions.length} sessions
+              </span>
+            )}
+          >
+            {recentSessions.length === 0 ? (
+              <div style={{ padding: '28px 20px', textAlign: 'center', color: '#6b7280', fontSize: 13 }}>
+                No completed workouts yet.
+              </div>
+            ) : (
+              recentSessions.map((s, i) => (
+                <div key={s.id} style={{
+                  display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+                  padding: '14px 20px',
+                  borderBottom: i < recentSessions.length - 1 ? '1px solid rgba(255,255,255,0.06)' : 'none',
+                }}>
+                  <div>
+                    <div style={{ fontSize: 14, fontWeight: 700, color: '#f3f4f6' }}>
+                      {s.workouts?.title ?? 'Open Workout'}
+                    </div>
+                    <div style={{ fontSize: 12, color: '#6b7280', marginTop: 2 }}>
+                      {timeAgo(s.completed_at)}
+                      {s.duration_sec ? ` · ${formatDuration(s.duration_sec)}` : ''}
+                    </div>
+                  </div>
+                  <div style={{ textAlign: 'right', flexShrink: 0 }}>
+                    <div style={{ fontSize: 14, fontWeight: 900, color: '#f59e0b' }}>+{s.xp_earned ?? 0}</div>
+                    <div style={{ fontSize: 10, color: '#6b7280', fontWeight: 700 }}>XP</div>
+                  </div>
+                </div>
+              ))
+            )}
+          </SectionCard>
 
           {/* Body Metrics */}
           {(profile.height_cm || profile.weight_kg) && (
-            <Card>
-              <CardHeader className="pb-3 border-b border-border/50">
-                <CardTitle className="text-sm font-bold uppercase tracking-wider flex items-center gap-2 text-muted-foreground">
-                  <Target className="w-4 h-4" /> Body Metrics
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="p-5 flex flex-wrap gap-8">
+            <SectionCard title="Body Metrics">
+              <div style={{ padding: '16px 20px', display: 'flex', flexWrap: 'wrap', gap: 24 }}>
                 {profile.height_cm && (
-                  <div className="space-y-1">
-                    <div className="text-[11px] font-bold uppercase text-muted-foreground flex items-center gap-1.5"><Ruler className="w-3.5 h-3.5" /> Height</div>
-                    <div className="text-lg font-bold">{profile.height_cm} cm</div>
+                  <div>
+                    <div style={{ fontSize: 11, color: '#6b7280', fontWeight: 700, textTransform: 'uppercase', marginBottom: 4 }}>📏 Height</div>
+                    <div style={{ fontSize: 18, fontWeight: 800, color: '#f3f4f6' }}>{profile.height_cm} cm</div>
                   </div>
                 )}
                 {profile.weight_kg && (
-                  <div className="space-y-1">
-                    <div className="text-[11px] font-bold uppercase text-muted-foreground flex items-center gap-1.5"><Scale className="w-3.5 h-3.5" /> Weight</div>
-                    <div className="text-lg font-bold">{profile.weight_kg} kg</div>
+                  <div>
+                    <div style={{ fontSize: 11, color: '#6b7280', fontWeight: 700, textTransform: 'uppercase', marginBottom: 4 }}>⚖️ Weight</div>
+                    <div style={{ fontSize: 18, fontWeight: 800, color: '#f3f4f6' }}>{profile.weight_kg} kg</div>
                   </div>
                 )}
                 {profile.bmi && (
-                  <div className="space-y-1">
-                    <div className="text-[11px] font-bold uppercase text-muted-foreground flex items-center gap-1.5"><Target className="w-3.5 h-3.5" /> BMI</div>
-                    <div className="text-lg font-bold">{profile.bmi}</div>
+                  <div>
+                    <div style={{ fontSize: 11, color: '#6b7280', fontWeight: 700, textTransform: 'uppercase', marginBottom: 4 }}>📊 BMI</div>
+                    <div style={{ fontSize: 18, fontWeight: 800, color: '#f3f4f6' }}>{profile.bmi}</div>
                   </div>
                 )}
                 {profile.body_goal && (
-                  <div className="space-y-1">
-                    <div className="text-[11px] font-bold uppercase text-muted-foreground flex items-center gap-1.5"><Activity className="w-3.5 h-3.5" /> Goal</div>
-                    <div className="text-lg font-bold text-amber-500 capitalize">{BODY_GOAL_LABELS[profile.body_goal] ?? profile.body_goal}</div>
+                  <div>
+                    <div style={{ fontSize: 11, color: '#6b7280', fontWeight: 700, textTransform: 'uppercase', marginBottom: 4 }}>🎯 Goal</div>
+                    <div style={{ fontSize: 16, fontWeight: 800, color: '#f59e0b' }}>
+                      {BODY_GOAL_LABELS[profile.body_goal] ?? profile.body_goal}
+                    </div>
                   </div>
                 )}
-              </CardContent>
-            </Card>
+              </div>
+            </SectionCard>
           )}
 
           {/* Training Focuses */}
           {focuses.length > 0 && (
-            <Card>
-              <CardHeader className="pb-3 border-b border-border/50">
-                <CardTitle className="text-sm font-bold uppercase tracking-wider flex items-center gap-2 text-muted-foreground">
-                   🎯 Training Focuses
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="p-5 flex flex-wrap gap-2">
+            <SectionCard title="Training Focus">
+              <div style={{ padding: '16px 20px', display: 'flex', flexWrap: 'wrap', gap: 8 }}>
                 {focuses.map(f => (
-                  <Badge key={f} variant="secondary" className="px-3 py-1 text-xs font-semibold rounded-full border border-border/50">
+                  <span key={f} style={{
+                    background: 'rgba(99,102,241,0.12)',
+                    border: '1px solid rgba(99,102,241,0.25)',
+                    color: '#a5b4fc', padding: '5px 14px',
+                    borderRadius: 99, fontSize: 12, fontWeight: 600,
+                  }}>
                     {FOCUS_LABELS[f] ?? f}
-                  </Badge>
+                  </span>
                 ))}
-              </CardContent>
-            </Card>
+              </div>
+            </SectionCard>
           )}
         </div>
 
-        {/* Right Column */}
-        <div className="space-y-6">
-          
-          {/* Badges Collection */}
-          <Card className="h-auto md:h-full max-h-[400px] flex flex-col">
-            <CardHeader className="pb-4 border-b">
-              <CardTitle className="text-base font-bold flex items-center gap-2">
-                 🏅 Badges <Badge variant="secondary" className="ml-1">{profile.user_badges?.length ?? 0}</Badge>
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="p-5 flex-1 overflow-y-auto">
-               {profile.user_badges?.length === 0 ? (
-                <div className="flex flex-col items-center justify-center h-full text-center text-muted-foreground py-8">
-                  <Medal className="w-12 h-12 text-muted/30 mb-3" />
-                  <p className="text-sm font-medium">No badges yet.</p>
-                  <p className="text-xs mt-1">Start training to earn them!</p>
-                </div>
-              ) : (
-                <div className="grid grid-cols-3 sm:grid-cols-4 gap-3">
-                  {(profile.user_badges ?? []).map(b => (
-                    <div key={b.id} className="group relative flex flex-col items-center justify-center p-3 sm:p-4 rounded-xl bg-secondary/30 hover:bg-secondary border transition-colors">
-                      <div className="text-3xl mb-2 filter drop-shadow-sm group-hover:scale-110 transition-transform">
-                         {BADGE_EMOJIS[b.badge_definitions?.slug] ?? '🏅'}
-                      </div>
-                      <div className="text-[10px] sm:text-xs font-semibold text-center leading-tight line-clamp-2">
-                         {b.badge_definitions?.name}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </CardContent>
-          </Card>
+        {/* Right column */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+
+          {/* Badges */}
+          <SectionCard
+            title={`Badges`}
+            extra={
+              <span style={{
+                background: 'rgba(245,158,11,0.15)', color: '#f59e0b',
+                border: '1px solid rgba(245,158,11,0.3)',
+                padding: '1px 10px', borderRadius: 99, fontSize: 12, fontWeight: 700,
+              }}>
+                {profile.user_badges?.length ?? 0}
+              </span>
+            }
+          >
+            {(!profile.user_badges || profile.user_badges.length === 0) ? (
+              <div style={{ padding: '32px 20px', textAlign: 'center', color: '#6b7280', fontSize: 13 }}>
+                🏅 No badges yet — start training!
+              </div>
+            ) : (
+              <div style={{
+                padding: 16,
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fill, minmax(80px, 1fr))',
+                gap: 10,
+              }}>
+                {profile.user_badges.map(b => (
+                  <div key={b.id} style={{
+                    background: 'rgba(255,255,255,0.04)',
+                    border: '1px solid rgba(255,255,255,0.09)',
+                    borderRadius: 12, padding: '12px 8px',
+                    display: 'flex', flexDirection: 'column',
+                    alignItems: 'center', gap: 6,
+                    transition: 'background 0.2s',
+                    cursor: 'default',
+                  }}>
+                    <span style={{ fontSize: 26 }}>{BADGE_EMOJIS[b.badge_definitions?.slug] ?? '🏅'}</span>
+                    <span style={{ fontSize: 10, fontWeight: 600, color: '#9ca3af', textAlign: 'center', lineHeight: 1.3 }}>
+                      {b.badge_definitions?.name}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </SectionCard>
 
           {/* Personal Records */}
-          <Card>
-            <CardHeader className="pb-2 border-b">
-              <CardTitle className="text-base font-bold flex items-center gap-2">
-                 💥 Personal Records
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="p-0">
-              {!prList || prList.length === 0 ? (
-                <div className="p-8 text-center text-muted-foreground text-sm font-medium">
-                  No PRs recorded yet.
-                </div>
-              ) : (
-                <div className="flex flex-col">
-                  {prList.map((pr, i) => (
-                    <div key={i} className="flex justify-between items-center px-5 py-4 border-b last:border-0 hover:bg-muted/50 transition-colors">
-                      <div>
-                        <div className="font-bold text-sm text-foreground">{pr.exercise_name}</div>
-                        <div className="text-xs text-muted-foreground mt-0.5 font-medium">{pr.weight_kg} kg × {pr.reps} reps</div>
-                      </div>
-                      <Badge variant="outline" className="bg-amber-500/10 text-amber-500 border-amber-500/20 font-black tracking-widest text-[10px] uppercase">
-                        🏆 PR
-                      </Badge>
+          <SectionCard title="Personal Records">
+            {(!prList || prList.length === 0) ? (
+              <div style={{ padding: '28px 20px', textAlign: 'center', color: '#6b7280', fontSize: 13 }}>
+                No PRs recorded yet.
+              </div>
+            ) : (
+              prList.map((pr, i) => (
+                <div key={i} style={{
+                  display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+                  padding: '13px 20px',
+                  borderBottom: i < prList.length - 1 ? '1px solid rgba(255,255,255,0.06)' : 'none',
+                }}>
+                  <div>
+                    <div style={{ fontSize: 14, fontWeight: 700, color: '#f3f4f6' }}>{pr.exercise_name}</div>
+                    <div style={{ fontSize: 12, color: '#6b7280', marginTop: 2 }}>
+                      {pr.weight_kg} kg × {pr.reps} reps
                     </div>
-                  ))}
+                  </div>
+                  <span style={{
+                    background: 'rgba(245,158,11,0.12)',
+                    border: '1px solid rgba(245,158,11,0.25)',
+                    color: '#f59e0b', padding: '3px 10px',
+                    borderRadius: 99, fontSize: 11, fontWeight: 800,
+                  }}>
+                    🏆 PR
+                  </span>
                 </div>
-              )}
-            </CardContent>
-          </Card>
+              ))
+            )}
+          </SectionCard>
         </div>
-
       </div>
     </div>
   )
